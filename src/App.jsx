@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const viteEnv = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
+const supabaseUrl = viteEnv.VITE_SUPABASE_URL || "";
+const supabaseKey = viteEnv.VITE_SUPABASE_ANON_KEY || "";
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
 const CLOUD_ROW_ID = "main";
 
@@ -80,7 +81,9 @@ function runSelfTests() {
   const led = buildLedger(DEFAULT_BUDGET_DETAILS, rec);
   console.assert(led[k("規劃及管考科", "01規劃原住民族政策", "法規會及訴願審議委員會兼任委員兼職費", "委員會議辦理", "經常門", "業務費", "出席費")].remain === 119000, "預算明細應扣簽證數");
 }
-if (typeof window !== "undefined" && !window.__BUDGET_HIER_TEST__) { window.__BUDGET_HIER_TEST__ = true; runSelfTests(); }
+if (typeof window !== "undefined") {
+  runSelfTests();
+}
 
 export default function BudgetControlDashboard() {
   const [tab, setTab] = useState("summary");
@@ -240,13 +243,13 @@ function SimpleRows({ rows, field, edit, setEdit, saveEdit, del }) { const heads
 function BudgetTable({ rows, editable, onLoad, onDelete }) { return <Table heads={["科別", "大項", "計畫", "分項", "經費別", "科目別", "用途項目", "預算", "簽證", "預付", "實支", "餘額", ...(editable ? ["操作"] : [])]}>{rows.map((r) => <tr key={budgetKey(r)}><Td>{r.unit}</Td><Td>{r.major}</Td><Td>{r.plan}</Td><Td>{r.execItem}</Td><Td>{r.fundType}</Td><Td>{r.accountType}</Td><Td>{r.expenseName}</Td><TdR>{money(r.budget)}</TdR><TdR>{money(r.cert)}</TdR><TdR>{money(r.adv)}</TdR><TdR>{money(r.actual)}</TdR><TdR strong warn={r.remain > 0 && r.remain < 10000} danger={r.remain < 0}>{money(r.remain)}</TdR>{editable && <Td><button className="btnMini" onClick={() => onLoad(r)}>帶入</button><button className="del ml-2" onClick={() => onDelete(r)}>刪除</button></Td>}</tr>)}</Table>; }
 function Records({ records, compact, editable, onEdit, onDelete }) { return <div className={compact ? "overflow-x-auto" : "mt-8 overflow-x-auto"}>{!compact && <h3 className="mb-3 font-bold">登帳紀錄</h3>}<Table heads={["日期", "科別", "大項", "計畫", "分項", "經費別", "科目別", "用途", "文號", "承辦", "摘要", "簽證", "預付", "實支", "合計", ...(editable ? ["操作"] : [])]}>{records.map((r) => <tr key={r.id}><Td>{r.date}</Td><Td>{r.unit}</Td><Td>{r.major}</Td><Td>{r.plan}</Td><Td>{r.execItem}</Td><Td>{r.fundType}</Td><Td>{r.accountType}</Td><Td>{r.expenseName}</Td><Td>{r.docNo}</Td><Td>{r.handler}</Td><Td>{r.summary}</Td><TdR>{money(r.cert)}</TdR><TdR>{money(r.adv)}</TdR><TdR>{money(r.actual)}</TdR><TdR strong>{money(r.total)}</TdR>{editable && <Td><button className="btnMini" onClick={() => onEdit(r)}>修改</button><button className="del ml-2" onClick={() => onDelete(r.id)}>刪除</button></Td>}</tr>)}</Table></div>; }
 function Select({ v, set, list }) { const items = list || []; return <select className={inputClass} value={v || ""} onChange={(e) => set(e.target.value)}>{items.length === 0 && <option value="">尚無可選項目</option>}{items.map((x) => <option key={x}>{x}</option>)}</select>; }
-function Table({ heads, children }) { return <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[900px] border-collapse text-sm"><thead><tr className="bg-slate-100 text-left">{heads.map((h) => <Th key={h}>{h}</Th>)}</tr></thead><tbody>{children}</tbody></table></div>; }
+function Table({ heads, children }) { return <div className="mt-4 w-full max-w-full overflow-x-auto rounded-2xl border border-slate-200"><table className="min-w-[1800px] table-auto border-collapse text-sm"><thead><tr className="bg-slate-100 text-left">{heads.map((h) => <Th key={h}>{h}</Th>)}</tr></thead><tbody>{children}</tbody></table></div>; }
 function Card({ title, value, dark }) { return <div className={dark ? "rounded-2xl bg-white/10 p-4 ring-1 ring-white/10" : "rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200"}><div className={dark ? "text-sm text-slate-300" : "text-sm text-slate-500"}>{title}</div><div className={dark ? "mt-2 text-2xl font-bold text-white" : "mt-2 text-2xl font-bold"}>{money(value)}</div></div>; }
 function Warn({ title, n, red }) { return <div className={`rounded-2xl p-5 ring-1 ${red ? "bg-rose-50 text-rose-700 ring-rose-200" : "bg-amber-50 text-amber-700 ring-amber-200"}`}><div className="text-sm font-medium">{title}</div><div className="mt-2 text-3xl font-bold">{n}</div></div>; }
 function Field({ label, children }) { return <label className="block"><div className="mb-1.5 text-sm font-semibold text-slate-600">{label}</div>{children}</label>; }
-function Th({ children }) { return <th className="whitespace-nowrap border border-slate-200 px-3 py-2 font-semibold">{children}</th>; }
-function Td({ children, strong }) { return <td className={`border border-slate-200 px-3 py-2 ${strong ? "font-bold" : ""}`}>{children}</td>; }
-function TdR({ children, strong, warn, danger }) { return <td className={`whitespace-nowrap border border-slate-200 px-3 py-2 text-right ${strong ? "font-bold" : ""} ${danger ? "bg-rose-50 text-rose-700" : warn ? "bg-amber-50 text-amber-700" : ""}`}>{children}</td>; }
+function Th({ children }) { return <th className="whitespace-nowrap border border-slate-200 px-3 py-2 align-top font-semibold">{children}</th>; }
+function Td({ children, strong }) { return <td className={`min-w-28 break-words border border-slate-200 px-3 py-2 align-top leading-6 ${strong ? "font-bold" : ""}`}>{children}</td>; }
+function TdR({ children, strong, warn, danger }) { return <td className={`min-w-28 whitespace-nowrap border border-slate-200 px-3 py-2 text-right align-top leading-6 ${strong ? "font-bold" : ""} ${danger ? "bg-rose-50 text-rose-700" : warn ? "bg-amber-50 text-amber-700" : ""}`}>{children}</td>; }
 const inputClass = "h-11 w-full rounded-2xl border border-slate-300 px-4 text-sm outline-none focus:border-slate-600";
 const normalBtn = "rounded-2xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 const activeBtn = "rounded-2xl bg-slate-950 px-4 py-2 text-sm font-semibold text-white";
