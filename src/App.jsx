@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -99,6 +99,7 @@ function normalizeCloud(raw) {
       budgets: raw.budgets.map((b) => ({ ...b, id: b.id || id(), budget: num(b.budget) })),
       entries: Array.isArray(raw.entries) ? raw.entries : [],
       units: Array.isArray(raw.units) ? raw.units : DEFAULT_UNITS,
+      useTypes: Array.isArray(raw.useTypes) ? raw.useTypes : USE_TYPES,
     };
   }
 
@@ -141,7 +142,7 @@ function normalizeCloud(raw) {
         })
       : [];
 
-    return { budgets, entries, units: Array.isArray(raw.units) ? raw.units : DEFAULT_UNITS };
+    return { budgets, entries, units: Array.isArray(raw.units) ? raw.units : DEFAULT_UNITS, useTypes: Array.isArray(raw.useTypes) ? raw.useTypes : USE_TYPES };
   }
 
   return null;
@@ -228,6 +229,7 @@ export default function BudgetControlDashboard() {
   const [units, setUnits] = useState(() => load("budget-v2-units", DEFAULT_UNITS));
   const [budgets, setBudgets] = useState(() => load("budget-v2-budgets", DEFAULT_BUDGETS));
   const [entries, setEntries] = useState(() => load("budget-v2-entries", []));
+  const [useTypes, setUseTypes] = useState(() => load("budget-v2-use-types", USE_TYPES));
   const [cloudStatus, setCloudStatus] = useState(supabase ? "準備連線雲端" : "未設定 Supabase");
   const [lastSavedAt, setLastSavedAt] = useState("");
   const cloudLoadedRef = useRef(false);
@@ -244,6 +246,7 @@ export default function BudgetControlDashboard() {
     budget: "",
     newUnit: "",
   });
+  const [useTypeForm, setUseTypeForm] = useState({ oldName: "", name: "" });
 
   const [entryForm, setEntryForm] = useState({
     id: "",
@@ -260,8 +263,9 @@ export default function BudgetControlDashboard() {
   useEffect(() => save("budget-v2-units", units), [units]);
   useEffect(() => save("budget-v2-budgets", budgets), [budgets]);
   useEffect(() => save("budget-v2-entries", entries), [entries]);
+  useEffect(() => save("budget-v2-use-types", useTypes), [useTypes]);
 
-  const payload = useMemo(() => ({ units, budgets, entries, version: 2 }), [units, budgets, entries]);
+  const payload = useMemo(() => ({ units, budgets, entries, useTypes, version: 2 }), [units, budgets, entries, useTypes]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -285,13 +289,14 @@ export default function BudgetControlDashboard() {
         setUnits(remote.units || DEFAULT_UNITS);
         setBudgets(remote.budgets?.length ? remote.budgets : DEFAULT_BUDGETS);
         setEntries(remote.entries || []);
+        setUseTypes(remote.useTypes || USE_TYPES);
         setCloudStatus("已載入雲端資料");
       } else {
         if (isReadOnly) {
           setCloudStatus("雲端尚無資料，檢視模式不會初始化資料");
         } else {
           setCloudStatus("雲端尚無資料，正在以本機資料初始化…");
-          const localPayload = { units, budgets, entries, version: 2 };
+          const localPayload = { units, budgets, entries, useTypes, version: 2 };
           const { error: initError } = await supabase
             .from("budget_app_data")
             .upsert({ id: CLOUD_ROW_ID, data: localPayload, updated_at: new Date().toISOString() });
@@ -483,6 +488,10 @@ export default function BudgetControlDashboard() {
             budgetForm={budgetForm}
             setBudgetForm={setBudgetForm}
             saveBudget={saveBudget}
+            useTypes={useTypes}
+            setUseTypes={setUseTypes}
+            useTypeForm={useTypeForm}
+            setUseTypeForm={setUseTypeForm}
           />
         )}
         {!isReadOnly && tab === "entry" && (
@@ -588,7 +597,7 @@ function Home({ office, byUnit, ledger }) {
   );
 }
 
-function Setting({ units, setUnits, budgets, setBudgets, budgetForm, setBudgetForm, saveBudget }) {
+function Setting({ units, setUnits, budgets, setBudgets, budgetForm, setBudgetForm, saveBudget, useTypes, setUseTypes, useTypeForm, setUseTypeForm }) {
   return (
     <section className="card">
       <h2 className="title">設定經費</h2>
@@ -628,7 +637,7 @@ function Setting({ units, setUnits, budgets, setBudgets, budgetForm, setBudgetFo
         <Field label="用途別">
           <input className={inputClass} value={budgetForm.useType} onChange={(e) => setBudgetForm((f) => ({ ...f, useType: e.target.value }))} list="use-types" />
           <datalist id="use-types">
-            {USE_TYPES.map((x) => (
+            {useTypes.map((x) => (
               <option key={x} value={x} />
             ))}
           </datalist>
@@ -638,6 +647,71 @@ function Setting({ units, setUnits, budgets, setBudgets, budgetForm, setBudgetFo
         </Field>
         <button className="btnDark">{budgetForm.id ? "更新經費" : "新增經費"}</button>
       </form>
+
+
+      <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <h3 className="text-lg font-bold">用途別設定</h3>
+        <p className="mt-1 text-sm text-slate-500">可新增、修改或刪除用途別；修改名稱會同步更新既有經費設定。</p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = useTypeForm.name.trim();
+            if (!name) return alert("請輸入用途別名稱。");
+
+            if (useTypeForm.oldName) {
+              setUseTypes((xs) => xs.map((x) => (x === useTypeForm.oldName ? name : x)));
+              setBudgets((xs) => xs.map((b) => ({ ...b, useType: b.useType === useTypeForm.oldName ? name : b.useType })));
+            } else {
+              setUseTypes((xs) => (xs.includes(name) ? xs : [...xs, name]));
+            }
+
+            setBudgetForm((f) => ({ ...f, useType: name }));
+            setUseTypeForm({ oldName: "", name: "" });
+          }}
+          className="mt-4 grid gap-4 md:grid-cols-2"
+        >
+          <Field label={useTypeForm.oldName ? "修改用途別" : "新增用途別"}>
+            <input
+              className={inputClass}
+              value={useTypeForm.name}
+              onChange={(e) => setUseTypeForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="例：業務費－委辦費"
+            />
+          </Field>
+          <button className="btnDark">{useTypeForm.oldName ? "更新用途別" : "新增用途別"}</button>
+          {useTypeForm.oldName && (
+            <button type="button" className="btnDanger" onClick={() => setUseTypeForm({ oldName: "", name: "" })}>
+              取消修改
+            </button>
+          )}
+        </form>
+
+        <Table heads={["用途別", "操作"]}>
+          {useTypes.map((name) => (
+            <tr key={name}>
+              <Td>{name}</Td>
+              <Td>
+                <button className="btnMini" onClick={() => setUseTypeForm({ oldName: name, name })}>
+                  修改
+                </button>
+                <button
+                  className="del ml-2"
+                  onClick={() => {
+                    if (budgets.some((b) => b.useType === name)) {
+                      alert("此用途別已有經費使用，請先修改相關經費設定後再刪除。");
+                      return;
+                    }
+                    if (confirm("確定刪除此用途別？")) setUseTypes((xs) => xs.filter((x) => x !== name));
+                  }}
+                >
+                  刪除
+                </button>
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      </div>
 
       <BudgetTable
         rows={buildLedger(budgets, [])}
