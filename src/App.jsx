@@ -418,8 +418,8 @@ export default function BudgetControlDashboard() {
   const exportJson = () => downloadText(`預算控帳備份_${today()}.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
 
   return (
-    <div className="min-h-screen bg-slate-100 p-6 text-slate-900">
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="min-h-screen w-full bg-slate-100 p-3 text-slate-900 md:p-6">
+      <div className="w-full max-w-none space-y-6">
         <Header tab={tab} setTab={setTab} cloudStatus={cloudStatus} lastSavedAt={lastSavedAt} isReadOnly={isReadOnly} />
         {tab === "home" && <Home office={office} byUnit={byUnit} ledger={ledger} />}
         {!isReadOnly && tab === "setting" && (
@@ -880,7 +880,7 @@ function Select({ v, set, list }) {
 function Table({ heads, children }) {
   return (
     <div className="mt-4 w-full max-w-full overflow-x-auto rounded-2xl border border-slate-200">
-      <table className="min-w-[1800px] table-auto border-collapse text-sm">
+      <table className="w-full table-fixed border-collapse text-xs md:text-sm">
         <thead>
           <tr className="bg-slate-100 text-left">
             {heads.map((h) => (
@@ -913,16 +913,16 @@ function Field({ label, children }) {
 }
 
 function Th({ children }) {
-  return <th className="whitespace-nowrap border border-slate-200 px-3 py-2 align-top font-semibold">{children}</th>;
+  return <th className="break-words border border-slate-200 px-2 py-2 align-top font-semibold">{children}</th>;
 }
 
 function Td({ children, strong }) {
-  return <td className={`min-w-28 break-words border border-slate-200 px-3 py-2 align-top leading-6 ${strong ? "font-bold" : ""}`}>{children}</td>;
+  return <td className={`break-words border border-slate-200 px-2 py-2 align-top leading-5 ${strong ? "font-bold" : ""}`}>{children}</td>;
 }
 
 function TdR({ children, strong, warn, danger }) {
   return (
-    <td className={`min-w-28 whitespace-nowrap border border-slate-200 px-3 py-2 text-right align-top leading-6 ${strong ? "font-bold" : ""} ${danger ? "bg-rose-50 text-rose-700" : warn ? "bg-amber-50 text-amber-700" : ""}`}>
+    <td className={`break-words border border-slate-200 px-2 py-2 text-right align-top leading-5 ${strong ? "font-bold" : ""} ${danger ? "bg-rose-50 text-rose-700" : warn ? "bg-amber-50 text-amber-700" : ""}`}>
       {children}
     </td>
   );
