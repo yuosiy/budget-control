@@ -170,6 +170,58 @@ function sumRows(rows) {
   return { budget, used, remain: budget - used, rate: budget ? (used / budget) * 100 : 0 };
 }
 
+function buildDetailHierarchy(ledger) {
+  const subjects = new Map();
+
+  ledger.forEach((row) => {
+    const subjectKey = [row.unit, row.subject].join("__");
+    if (!subjects.has(subjectKey)) {
+      subjects.set(subjectKey, {
+        unit: row.unit,
+        subject: row.subject,
+        rows: [],
+        details: new Map(),
+      });
+    }
+
+    const subject = subjects.get(subjectKey);
+    subject.rows.push(row);
+
+    const detailKey = [row.unit, row.subject, row.detail].join("__");
+    if (!subject.details.has(detailKey)) {
+      subject.details.set(detailKey, {
+        unit: row.unit,
+        subject: row.subject,
+        detail: row.detail,
+        rows: [],
+      });
+    }
+
+    subject.details.get(detailKey).rows.push(row);
+  });
+
+  return [...subjects.values()].map((subject) => {
+    const subjectSum = sumRows(subject.rows);
+    return {
+      ...subject,
+      ...subjectSum,
+      details: [...subject.details.values()].map((detail) => ({
+        ...detail,
+        ...sumRows(detail.rows),
+      })),
+    };
+  });
+}
+
+function summarizeFundRows(rows) {
+  const currentRows = rows.filter((r) => r.fundType === "經常門");
+  const capitalRows = rows.filter((r) => r.fundType === "資本門");
+  const current = sumRows(currentRows);
+  const capital = sumRows(capitalRows);
+  const total = sumRows(rows);
+  return { current, capital, total };
+}
+
 export default function BudgetControlDashboard() {
   const [tab, setTab] = useState("home");
   const isReadOnly = new URLSearchParams(window.location.search).get("view") === "1" || window.location.pathname.includes("/view");
@@ -753,16 +805,94 @@ function Entry({ budgets, ledger, entries, setEntries, entryForm, setEntryForm, 
 }
 
 function Detail({ units, ledger }) {
+  const hierarchy = buildDetailHierarchy(ledger);
+
   return (
     <section className="card">
       <h2 className="title">明細</h2>
+      <p className="hint">橘底為歲出科目，黃底為歲出提要明細；下方彙整經常門與資本門。</p>
+
       {units.map((unit) => {
-        const unitRows = ledger.filter((r) => r.unit === unit);
-        if (unitRows.length === 0) return null;
+        const subjects = hierarchy.filter((x) => x.unit === unit);
+        if (subjects.length === 0) return null;
+
         return (
-          <div key={unit} className="mt-6 rounded-2xl border border-slate-300 bg-white">
-            <div className="rounded-t-2xl bg-orange-300 px-4 py-3 font-bold">{unit}</div>
-            <BudgetTable rows={unitRows} />
+          <div key={unit} className="mt-6 space-y-5">
+            <div className="text-lg font-bold">{unit}</div>
+
+            {subjects.map((subject) => (
+              <div key={`${subject.unit}-${subject.subject}`} className="overflow-hidden rounded-2xl border border-slate-300 bg-white">
+                <div className="bg-orange-300 px-4 py-3 font-bold">
+                  {subject.subject}
+                  <span className="ml-4 text-sm font-medium text-slate-700">
+                    預算 {money(subject.budget)}｜累計 {money(subject.used)}｜剩餘 {subject.remain <= 0 ? "已用罄" : money(subject.remain)}｜執行率 {pct(subject.used, subject.budget)}
+                  </span>
+                </div>
+
+                {subject.details.map((detail) => {
+                  const fund = summarizeFundRows(detail.rows);
+
+                  return (
+                    <div key={`${detail.unit}-${detail.subject}-${detail.detail}`} className="border-t border-slate-300">
+                      <div className="bg-yellow-200 px-4 py-3 font-bold text-blue-800">
+                        {detail.detail}
+                        <span className="ml-4 text-sm font-medium text-slate-700">
+                          預算 {money(detail.budget)}｜累計 {money(detail.used)}｜剩餘 {detail.remain <= 0 ? "已用罄" : money(detail.remain)}｜執行率 {pct(detail.used, detail.budget)}
+                        </span>
+                      </div>
+
+                      <Table
+                        heads={[
+                          "門別",
+                          "預算金額",
+                          "累計數",
+                          "剩餘金額",
+                          "執行率",
+                        ]}
+                      >
+                        <tr>
+                          <Td strong>經常門</Td>
+                          <TdR>{money(fund.current.budget)}</TdR>
+                          <TdR>{money(fund.current.used)}</TdR>
+                          <TdR
+                            warn={fund.current.remain > 0 && fund.current.budget > 0 && fund.current.remain / fund.current.budget <= 0.1}
+                            danger={fund.current.remain <= 0 && fund.current.budget > 0}
+                          >
+                            {fund.current.budget > 0 && fund.current.remain <= 0 ? "已用罄" : money(fund.current.remain)}
+                          </TdR>
+                          <TdR>{pct(fund.current.used, fund.current.budget)}</TdR>
+                        </tr>
+                        <tr>
+                          <Td strong>資本門</Td>
+                          <TdR>{money(fund.capital.budget)}</TdR>
+                          <TdR>{money(fund.capital.used)}</TdR>
+                          <TdR
+                            warn={fund.capital.remain > 0 && fund.capital.budget > 0 && fund.capital.remain / fund.capital.budget <= 0.1}
+                            danger={fund.capital.remain <= 0 && fund.capital.budget > 0}
+                          >
+                            {fund.capital.budget > 0 && fund.capital.remain <= 0 ? "已用罄" : money(fund.capital.remain)}
+                          </TdR>
+                          <TdR>{pct(fund.capital.used, fund.capital.budget)}</TdR>
+                        </tr>
+                        <tr>
+                          <Td strong>合計</Td>
+                          <TdR strong>{money(fund.total.budget)}</TdR>
+                          <TdR strong>{money(fund.total.used)}</TdR>
+                          <TdR
+                            strong
+                            warn={fund.total.remain > 0 && fund.total.budget > 0 && fund.total.remain / fund.total.budget <= 0.1}
+                            danger={fund.total.remain <= 0 && fund.total.budget > 0}
+                          >
+                            {fund.total.budget > 0 && fund.total.remain <= 0 ? "已用罄" : money(fund.total.remain)}
+                          </TdR>
+                          <TdR strong>{pct(fund.total.used, fund.total.budget)}</TdR>
+                        </tr>
+                      </Table>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
           </div>
         );
       })}
